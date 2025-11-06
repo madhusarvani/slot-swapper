@@ -1,11 +1,9 @@
 import axios from 'axios';
-import { AuthResponse, LoginCredentials, RegisterCredentials, Event, SwapRequest } from '../types';
 
 const API_BASE_URL = 'http://localhost:3001/api';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 10000, // 10 second timeout
 });
 
 // Add token to requests
@@ -17,7 +15,7 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Handle token expiration and errors
+// Handle token expiration
 api.interceptors.response.use(
   (response) => response,
   (error) => {
@@ -31,34 +29,29 @@ api.interceptors.response.use(
 );
 
 export const authAPI = {
-  login: async (credentials: LoginCredentials): Promise<AuthResponse> => {
+  login: async (credentials: any) => {
     const response = await api.post('/auth/login', credentials);
     return response.data;
   },
 
-  register: async (credentials: RegisterCredentials): Promise<AuthResponse> => {
+  register: async (credentials: any) => {
     const response = await api.post('/auth/register', credentials);
-    return response.data;
-  },
-
-  getProfile: async (): Promise<any> => {
-    const response = await api.get('/auth/profile');
     return response.data;
   },
 };
 
 export const eventsAPI = {
-  getMyEvents: async (): Promise<Event[]> => {
-    const response = await api.get('/events/my-events');
+  getMyEvents: async (): Promise<any[]> => {
+    const response = await api.get('/events');
     return response.data;
   },
 
-  createEvent: async (event: Omit<Event, 'id' | 'userId' | 'user'>): Promise<Event> => {
-    const response = await api.post('/events/create', event);
+  createEvent: async (event: any): Promise<any> => {
+    const response = await api.post('/events', event);
     return response.data;
   },
 
-  updateEvent: async (id: string, updates: Partial<Event>): Promise<Event> => {
+  updateEvent: async (id: string, updates: any): Promise<any> => {
     const response = await api.put(`/events/${id}`, updates);
     return response.data;
   },
@@ -69,31 +62,28 @@ export const eventsAPI = {
 };
 
 export const swapAPI = {
-  getSwappableSlots: async (): Promise<Event[]> => {
+  getSwappableSlots: async (): Promise<any[]> => {
     const response = await api.get('/swappable-slots');
     return response.data;
   },
 
-  requestSwap: async (requestedSlotId: string, offeredSlotId: string): Promise<any> => {
-    const response = await api.post('/swap-request', { 
-      requestedSlotId, 
-      offeredSlotId 
-    });
+  requestSwap: async (mySlotId: string, theirSlotId: string): Promise<any> => {
+    const response = await api.post('/swap-request', { mySlotId, theirSlotId });
     return response.data;
   },
 
   respondToSwap: async (requestId: string, accepted: boolean): Promise<any> => {
-    const response = await api.put(`/swap-request/${requestId}/respond`, { accepted });
+    const response = await api.post(`/swap-response/${requestId}`, { accepted });
     return response.data;
   },
 
   getIncomingRequests: async (): Promise<any[]> => {
-    const response = await api.get('/incoming-requests');
+    const response = await api.get('/swap-requests/incoming');
     return response.data;
   },
 
   getOutgoingRequests: async (): Promise<any[]> => {
-    const response = await api.get('/outgoing-requests');
+    const response = await api.get('/swap-requests/outgoing');
     return response.data;
   },
 };

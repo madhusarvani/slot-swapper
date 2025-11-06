@@ -2,33 +2,34 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  password: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface Event {
   id: string;
   title: string;
-  startTime: string;
-  endTime: string;
+  start_time: string;
+  end_time: string;
   status: 'BUSY' | 'SWAPPABLE' | 'SWAP_PENDING';
-  userId: string;
+  user_id: string;
+  created_at: string;
+  updated_at: string;
   user?: User;
 }
 
 export interface SwapRequest {
   id: string;
-  mySlotId: string;
-  theirSlotId: string;
+  my_slot_id: string;
+  their_slot_id: string;
   status: 'PENDING' | 'ACCEPTED' | 'REJECTED';
-  createdAt: string;
-  mySlot?: Event;
-  theirSlot?: Event;
-  requestingUser?: User;
-  targetUser?: User;
-}
-
-export interface AuthResponse {
-  token: string;
-  user: User;
+  created_at: string;
+  updated_at: string;
+  my_slot?: Event;
+  their_slot?: Event;
+  requesting_user?: User;
+  target_user?: User;
 }
 
 export interface LoginCredentials {
@@ -41,3 +42,9 @@ export interface RegisterCredentials {
   email: string;
   password: string;
 }
+
+export interface AuthResponse {
+  token: string;
+  user: Omit<User, 'password'>;
+}
+
