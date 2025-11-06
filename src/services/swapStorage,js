@@ -1,0 +1,236 @@
+// Simple ID generator
+const generateId = () => 'swap-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
+
+// Get current user
+const getCurrentUser = () => {
+  const userData = localStorage.getItem('user');
+  return userData ? JSON.parse(userData) : null;
+};
+
+// Get swap requests from localStorage
+const getSwapRequests = () => {
+  try {
+    const requests = localStorage.getItem('swap-requests');
+    return requests ? JSON.parse(requests) : [];
+  } catch {
+    return [];
+  }
+};
+
+// Save swap requests to localStorage
+const saveSwapRequests = (requests) => {
+  localStorage.setItem('swap-requests', JSON.stringify(requests));
+};
+
+// Get events for reference
+const getEvents = () => {
+  try {
+    const events = localStorage.getItem('demo-events');
+    return events ? JSON.parse(events) : [];
+  } catch {
+    return [];
+  }
+};
+
+// Save events back to localStorage
+const saveEvents = (events) => {
+  localStorage.setItem('demo-events', JSON.stringify(events));
+};
+
+export const swapStorage = {
+  // Create a new swap request
+  createSwapRequest: async (requestedSlotId, offeredSlotId) => {
+    const user = getCurrentUser();
+    if (!user) throw new Error('User not logged in');
+
+    const events = getEvents();
+    const requestedSlot = events.find(e => e.id === requestedSlotId);
+    const offeredSlot = events.find(e => e.id === offeredSlotId);
+
+    console.log('🔍 Creating swap request:', {
+      user: user.id,
+      requestedSlot: requestedSlot ? { id: requestedSlot.id, title: requestedSlot.title, userId: requestedSlot.userId } : 'NOT FOUND',
+      offeredSlot: offeredSlot ? { id: offeredSlot.id, title: offeredSlot.title, userId: offeredSlot.userId } : 'NOT FOUND'
+    });
+
+    if (!requestedSlot) {
+      throw new Error('Requested slot not found');
+    }
+    if (!offeredSlot) {
+      throw new Error('Your offered slot not found');
+    }
+    if (offeredSlot.userId !== user.id) {
+      throw new Error('You can only offer your own slots');
+    }
+    if (offeredSlot.status !== 'SWAPPABLE') {
+      throw new Error('Your slot must be marked as swappable');
+    }
+    if (requestedSlot.userId === user.id) {
+      throw new Error('Cannot swap with your own slot');
+    }
+
+    const swapRequest = {
+      id: generateId(),
+      requestedSlotId,
+      offeredSlotId,
+      requestingUserId: user.id,
+      targetUserId: requestedSlot.userId,
+      status: 'PENDING',
+      createdAt: new Date().toISOString(),
+      requestedSlot: {
+        id: requestedSlot.id,
+        title: requestedSlot.title,
+        startTime: requestedSlot.startTime,
+        endTime: requestedSlot.endTime,
+        userId: requestedSlot.userId
+      },
+      offeredSlot: {
+        id: offeredSlot.id,
+        title: offeredSlot.title,
+        startTime: offeredSlot.startTime,
+        endTime: offeredSlot.endTime,
+        userId: offeredSlot.userId
+      },
+      requestingUser: {
+        id: user.id,
+        name: user.name,
+        email: user.email
+      },
+      targetUser: {
+        id: requestedSlot.userId,
+        name: requestedSlot.user?.name || 'Unknown User'
+      }
+    };
+
+    const requests = getSwapRequests();
+    requests.push(swapRequest);
+    saveSwapRequests(requests);
+
+    // Update offered slot status to SWAP_PENDING
+    const updatedEvents = events.map(event =>
+      event.id === offeredSlotId ? { ...event, status: 'SWAP_PENDING' } : event
+    );
+    saveEvents(updatedEvents);
+
+    console.log('✅ Swap request created:', swapRequest);
+    return swapRequest;
+  },
+
+  // Get incoming swap requests (requests for user's slots)
+  getIncomingRequests: async () => {
+    const user = getCurrentUser();
+    if (!user) return [];
+
+    const requests = getSwapRequests();
+    const incoming = requests.filter(request => 
+      request.targetUserId === user.id && request.status === 'PENDING'
+    );
+    
+    console.log('📥 Incoming requests:', incoming.length);
+    return incoming;
+  },
+
+  // Get outgoing swap requests (requests user made)
+  getOutgoingRequests: async () => {
+    const user = getCurrentUser();
+    if (!user) return [];
+
+    const requests = getSwapRequests();
+    const outgoing = requests.filter(request => 
+      request.requestingUserId === user.id
+    );
+    
+    console.log('📤 Outgoing requests:', outgoing.length);
+    return outgoing;
+  },
+
+  // Respond to swap request (accept or reject)
+  respondToSwap: async (requestId, accepted) => {
+    const user = getCurrentUser();
+    if (!user) throw new Error('User not logged in');
+
+    const requests = getSwapRequests();
+    const events = getEvents();
+
+    const requestIndex = requests.findIndex(r => r.id === requestId);
+    if (requestIndex === -1) throw new Error('Request not found');
+
+    const request = requests[requestIndex];
+    
+    console.log('🔍 Responding to swap:', {
+      requestId,
+      accepted,
+      targetUser: request.targetUserId,
+      currentUser: user.id
+    });
+
+    if (request.targetUserId !== user.id) {
+      throw new Error('Not authorized to respond to this request');
+    }
+
+    // Update request status
+    request.status = accepted ? 'ACCEPTED' : 'REJECTED';
+    request.respondedAt = new Date().toISOString();
+    request.respondedBy = user.id;
+
+    if (accepted) {
+      // Swap the events between users
+      const requestedSlotIndex = events.findIndex(e => e.id === request.requestedSlotId);
+      const offeredSlotIndex = events.findIndex(e => e.id === request.offeredSlotId);
+
+      if (requestedSlotIndex !== -1 && offeredSlotIndex !== -1) {
+        const requestedSlot = events[requestedSlotIndex];
+        const offeredSlot = events[offeredSlotIndex];
+
+        console.log('🔄 Swapping slots:', {
+          requestedSlot: requestedSlot.title,
+          offeredSlot: offeredSlot.title
+        });
+
+        // Swap ownership
+        const tempUserId = offeredSlot.userId;
+        const tempUser = offeredSlot.user;
+
+        offeredSlot.userId = requestedSlot.userId;
+        offeredSlot.user = requestedSlot.user;
+        
+        requestedSlot.userId = tempUserId;
+        requestedSlot.user = tempUser;
+
+        // Mark both as busy after successful swap
+        offeredSlot.status = 'BUSY';
+        requestedSlot.status = 'BUSY';
+
+        console.log('✅ Slots swapped successfully');
+      } else {
+        console.error('❌ Slots not found for swapping');
+      }
+    } else {
+      // If rejected, reset the offered slot back to SWAPPABLE
+      const offeredSlotIndex = events.findIndex(e => e.id === request.offeredSlotId);
+      if (offeredSlotIndex !== -1) {
+        events[offeredSlotIndex].status = 'SWAPPABLE';
+        console.log('🔄 Reset offered slot to SWAPPABLE');
+      }
+    }
+
+    // Update the request in the array
+    requests[requestIndex] = request;
+    
+    saveSwapRequests(requests);
+    saveEvents(events);
+
+    console.log('✅ Swap response processed:', request.status);
+    return request;
+  },
+
+  // Get all swap requests (for debugging)
+  getAllRequests: () => {
+    return getSwapRequests();
+  },
+
+  // Clear all swap requests (for testing)
+  clearAllRequests: () => {
+    saveSwapRequests([]);
+  }
+};
